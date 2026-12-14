@@ -8,7 +8,7 @@ A black hole floating inside your [Ghostty](https://ghostty.org) terminal. It
 starts small and grows to swallow your screen, driven by whichever **size mode**
 you pick: a built-in *pomodoro* clock (grow through the hour, demand a break,
 leave you alone once you take it), or *token mode*, where it tracks how full
-**Claude Code's context window** is in real time.
+the context window is in **Claude Code** or **[Codex CLI](#codex-cli)**.
 
 Modeled on [Eric Bruneton's black hole shader](https://ebruneton.github.io/black_hole_shader/),
 which beam-traces Schwarzschild geodesics against precomputed lookup tables.
@@ -87,8 +87,8 @@ What drives the hole is selected by `SIZE_MODE` near the top of `blackhole.glsl`
 
 - `MODE_POMODORO` — the self-contained wall-clock schedule described above. Works
   standalone, no setup beyond the shader (but see the `iDate` caveat above).
-- `MODE_TOKENS` *(default)* — the hole tracks **Claude Code's context-window
-  fill**. Requires the bundled command (below).
+- `MODE_TOKENS` *(default)* — the hole tracks context use in **Claude Code** or
+  **Codex CLI**. Pick the matching command below.
 - `MODE_DEMO` — a self-running **42-second showcase loop** for recording demos:
   the hole grows from the corner seed to 100 % exactly as token mode would,
   while the disk look tours the tuner presets (Inferno → Gargantua → M87* donut
@@ -102,7 +102,7 @@ What drives the hole is selected by `SIZE_MODE` near the top of `blackhole.glsl`
 
 ### Token mode
 
-The hole reflects how full Claude's context window is, *live*:
+The hole reflects how full the active context window is.
 
 - **Empty context** — a small hole in the **top-right corner**, sized to
   cover `TOKEN_AREA_MIN` (default **0.06 %**) of the terminal area — the same
@@ -115,17 +115,17 @@ The hole reflects how full Claude's context window is, *live*:
   through all of it. The orbit is scaled to the box (never clipped —
   clipping would park it dead at the boundary), with margins that keep the
   shadow and bright inner disk on screen while it's small.
-- **`/compact` or a new session** — snaps back to the corner seed.
-- **No Claude session running** — the hole disappears entirely; you get a plain
+- **`/compact`** — shrinks as the reported context use drops.
+- **New session** — starts at the corner seed.
+- **No session running** — the hole disappears entirely; you get a plain
   terminal.
 
 #### How it works
 
 Ghostty custom shaders take no custom uniforms — but they *do* get the cursor
 color (`iCurrentCursorColor`), and any program can set the cursor color with a
-standard OSC 12 escape. So the token count rides in on the cursor: a single
-bundled script, `claude-token.py`, is wired into Claude Code three ways and
-encodes the context fill into the low nibbles of an amber cursor color
+standard OSC 12 escape. Both scripts use `blackhole_cursor.py` to encode
+the context fill into the low nibbles of an amber cursor color
 (`#f5b000` empty → `#f0bf0a` full); the shader decodes it back out every
 frame. The fixed high nibbles plus a 4-bit checksum form a 16-bit signature,
 so a theme's own cursor color can't accidentally summon a black hole. No file
@@ -139,6 +139,43 @@ levels — discrete updates read as continuous motion instead of popping the
 whole warp field. The glide time scales with the jump (`TOKEN_GLIDE_*`):
 1 % ticks ease over 0.3 s, a 10 % jump takes 1 s, capped at 1.5 s.
 
+#### Install token mode
+
+First [install the shader](#install) with `SIZE_MODE MODE_TOKENS` (the default).
+Keep `blackhole_cursor.py` next to whichever Python script you use.
+
+##### Codex CLI
+
+Run the interactive [Codex CLI](https://github.com/openai/codex) through
+`codex-token.py` in a plain Ghostty window. It needs Python 3.6+ on macOS or
+Linux and `codex` on your `PATH`.
+
+```sh
+./codex-token.py
+./codex-token.py resume --last
+```
+
+For a shortcut, add `alias bhcodex='/absolute/path/to/codex-token.py'` to
+your shell config. Use the regular `codex` command for scripts and subcommands
+like `codex exec`. Redirecting stdin or stdout bypasses the bridge.
+
+The launcher sets `tui.terminal_title` to `["app-name", "context-used"]` for
+this invocation. It runs Codex in a pseudo-terminal, passes input and output
+through, and reads the percentage from Codex's own title updates
+(`codex | Context 42% used`). Each window follows its own active thread.
+The hole starts small, follows the reported percentage on resume and after
+compaction, and disappears when Codex exits. The launcher leaves
+`config.toml`, hooks, notifications and session files alone.
+
+Tested with Codex CLI 0.177.4. If the hole stays small, check that the title
+shows `Context …% used` after a turn. Customizing the title or
+using a version with a different title format can stop updates. After an
+abrupt kill, `printf '\033]112\007'` resets the cursor manually.
+
+##### Claude Code
+
+`claude-token.py` handles both hooks and the status line.
+
 | Wiring | When it fires | What it does |
 |--------|---------------|--------------|
 | `statusLine`  | every assistant turn | encodes the context fill (`0..1`, 1/250 steps) into the cursor color and prints a built-in-style line: `⚫️ ██████░░░░ 61%  ·  Fable 5  ·  Projects/blackhole  ·  ⎇ main  ·  $1.27  ·  5h 24% · wk 41%` (the last segment is your Claude usage limits; a window past 80 % also shows its reset time) |
@@ -150,14 +187,8 @@ shows nothing until a live session encodes a real fill. (The shader's
 `TOKEN_LEVEL` define remains as a manual override for hand-testing a size;
 it only applies while the cursor carries no signal.)
 
-#### Install token mode
-
-Two pieces — the shader and the command:
-
-1. Point Ghostty at the shader (see [Install](#install) below) with
-   `SIZE_MODE MODE_TOKENS` (the default).
-2. Add this to **`~/.claude/settings.json`** (adjust the path), then start a new
-   Claude Code session:
+Add this to **`~/.claude/settings.json`** (adjust the path), then start a new
+Claude Code session.
 
    ```json
    {
@@ -188,8 +219,10 @@ This is global, so the hole reacts to *any* Claude Code session. A few notes:
 
 Requires Ghostty 1.3+ (for the cursor shader uniforms).
 
-Clone the repo, then add to your Ghostty config (`~/.config/ghostty/config`
-or `~/Library/Application Support/com.mitchellh.ghostty/config` on macOS):
+Clone the repo, then add these lines to your Ghostty config. Run
+`ghostty +edit-config` or use `~/.config/ghostty/config.ghostty`.
+Older installs may use `~/.config/ghostty/config` or
+`~/Library/Application Support/com.mitchellh.ghostty/config` on macOS.
 
 ```ini
 custom-shader = /path/to/blackhole_ghostty/blackhole.glsl
@@ -261,7 +294,7 @@ performance dial — that circle scales with the hole, so a big hole on a big
 high-DPI display is where frames go to die. Lower `N_STEPS` (and/or
 `TOKEN_AREA_MAX`) if the terminal gets sluggish at high context fill.
 
-To eyeball any token level without a Claude session, drive the cursor-color
+To eyeball any token level without a live session, drive the cursor-color
 channel by hand from a plain shell inside Ghostty: `./token-test.sh 0.42`
 holds a level, `./token-test.sh sweep` runs 0 → 100 % over 25 s, and
 `./token-test.sh off` hides the hole again. (Don't run it in a surface with a

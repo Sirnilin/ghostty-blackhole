@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Claude Code -> blackhole.glsl bridge: grow/move the black hole with context use.
 
-ONE script, wired three ways in ~/.claude/settings.json (see README). Each run
+Wired three ways in ~/.claude/settings.json (see README). Each run
 reads the JSON Claude pipes on stdin and smuggles a level into the shader
 through the *cursor color*: an OSC 12 escape encodes the level into the low
 nibbles of an amber cursor color, and blackhole.glsl decodes it back out of
@@ -27,9 +27,7 @@ import subprocess
 import sys
 import time
 
-# Accretion-disk amber. The high nibbles are the shader's 12-bit signature —
-# keep in sync with TOKEN_BASE_HI in blackhole.glsl.
-CURSOR_BASE = (0xF0, 0xB0, 0x00)
+from blackhole_cursor import cursor_color
 
 
 def session_tty():
@@ -73,20 +71,7 @@ def emit(seq):
 
 
 def apply(level):
-    """Encode the level into the cursor color via OSC 12. The shader trusts a
-    color only when the base nibbles and a 4-bit checksum line up (16 bits),
-    so a theme's own cursor color can't accidentally drive the hole.
-    Negative level -> OSC 112 resets the cursor color to the theme's own,
-    which the shader reads as "no session"."""
-    if level < 0.0:
-        emit(b"\033]112\007")
-        return
-    fill = max(0, min(250, int(round(level * 250.0))))
-    hi, lo = fill >> 4, fill & 0xF
-    rgb = (CURSOR_BASE[0] | (hi ^ lo ^ 0x5),
-           CURSOR_BASE[1] | hi,
-           CURSOR_BASE[2] | lo)
-    emit(b"\033]12;#%02x%02x%02x\007" % rgb)
+    emit(cursor_color(level))
 
 
 def context_fill(data):

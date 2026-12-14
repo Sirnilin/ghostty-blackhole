@@ -74,11 +74,11 @@ const float TOKEN_RUSH    = 1.1000; // MODE_TOKENS: drift speed at 100% context 
 // What drives the hole's growth — the master intensity I that every visual
 // (size, lensing, disk, dilation) feeds off. More modes to come.
 #define MODE_POMODORO 0   // wall-clock 55/5 work/break cycle + typing detector
-#define MODE_TOKENS   1   // Claude Code context-window fill (live; see README)
+#define MODE_TOKENS   1   // Claude Code / Codex CLI context-window fill (live; see README)
 #define MODE_DEMO     2   // self-running 42 s showcase loop for recording (see below)
 #define SIZE_MODE MODE_TOKENS
 
-// Live state for MODE_TOKENS rides in on the *cursor color*: claude-token.py
+// Live state for MODE_TOKENS rides in on the *cursor color*: blackhole_cursor.py
 // encodes the context fill into an OSC 12 cursor color and the shader decodes
 // it from iCurrentCursorColor every frame — no file rewrite, no reload, no
 // recompile hitch, and each Ghostty surface gets its own hole. Encoding (keep
@@ -86,7 +86,7 @@ const float TOKEN_RUSH    = 1.1000; // MODE_TOKENS: drift speed at 100% context 
 // base #F_B_0_, low nibbles carry a 4-bit checksum and the fill byte — 16
 // bits must line up before a color is trusted, so a theme's own cursor color
 // can't accidentally drive the hole.
-//   no signal in the color -> no Claude session -> hole is hidden entirely
+//   no signal in the color -> no active session -> hole is hidden entirely
 //   fill byte 0            -> fresh session -> tiny seed hole in the corner
 //   fill byte 1..250       -> context fill /250 -> grows, speeds up, roams
 // TOKEN_LEVEL is a manual fallback used only when the cursor carries no
@@ -348,7 +348,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         center += I * vec2(0.040 * sin(t * 0.83) + 0.020 * sin(t * 1.31),
                            0.030 * sin(t * 1.03 + 1.0));
     } else {
-        // ---- token mode: Claude Code context-window fill ----
+        // ---- token mode: Claude Code / Codex CLI context-window fill ----
         // (also MODE_DEMO, which substitutes its own looping level)
         // A negative level means "no session" — show nothing, just the terminal.
         float live = tokenLevel();
